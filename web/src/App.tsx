@@ -1044,7 +1044,7 @@ export function App() {
    */
   async function capturePage(itemId: string, url: string) {
     const apiKey = captureSession.key();
-    if (!apiKey) return;
+    if (!apiKey || capturingIds.has(itemId)) return;
     setCapturingIds((current) => new Set(current).add(itemId));
     setAnnouncement("Capturing the page…");
     try {
@@ -1063,6 +1063,15 @@ export function App() {
         return next;
       });
     }
+  }
+
+  /**
+   * The one way any surface asks for a saved item's page. Without a key in
+   * this tab it leads to where the key is entered rather than doing nothing.
+   */
+  function requestPageCapture(item: LibraryItemView) {
+    if (captureSession.getSnapshot().status === "ready") void capturePage(item.id, item.url);
+    else openAssistantSettings();
   }
 
   async function deleteItem(item: LibraryItemView) {
@@ -1728,7 +1737,7 @@ export function App() {
             onSetSuggestedTitle={setSuggestedTitle}
             onOpenAssistantSettings={openAssistantSettings}
             capturing={capturingIds.has(readerItem.id)}
-            onCapturePage={(item) => void capturePage(item.id, item.url)}
+            onCapturePage={requestPageCapture}
             onSaveEdit={saveReaderEdit}
             tagVocabulary={tagVocabulary}
             documents={zenDocuments}
@@ -2075,6 +2084,7 @@ export function App() {
                   busy={busyAction !== null}
                   item={item}
                   key={item.id}
+                  onCapturePage={requestPageCapture}
                   onDelete={deleteItem}
                   onEdit={openEditor}
                   onFavorite={toggleFavorite}
@@ -3449,10 +3459,9 @@ function ReaderView({
   const assistant = useSyncExternalStore(assistantSession.subscribe, assistantSession.getSnapshot);
   const assistantAvailable = assistant.status === "ready" || assistant.status === "locked";
   const pageCapture = useSyncExternalStore(captureSession.subscribe, captureSession.getSnapshot);
-  const captureAvailable = pageCapture.status === "ready" || pageCapture.status === "locked";
-  // A tab without the key sends the owner to enter it rather than failing.
-  const requestCapture = () =>
-    pageCapture.status === "ready" ? onCapturePage(item) : onOpenAssistantSettings();
+  // Offered on every save, set up or not: asking without a key opens settings.
+  const captureAvailable = pageCapture.status !== "loading";
+  const requestCapture = () => onCapturePage(item);
   const imageCloseRef = useRef<HTMLButtonElement | null>(null);
   const label = item.title?.trim() || item.url;
   // The excerpt is the save's one editable body and its source of truth. A
@@ -3764,6 +3773,11 @@ function ReaderView({
               <p>
                 Nothing saved from this page yet.{" "}
                 <button className="assistant-link" onClick={startEditing} type="button">Write excerpt</button>
+                {" or "}
+                <button className="assistant-link" disabled={capturing} onClick={requestCapture} type="button">
+                  {capturing ? "capturing the page…" : "capture the page"}
+                </button>
+                .
               </p>
             )}
             {capturedContextError ? (
@@ -4078,6 +4092,7 @@ function TagField({
 function LibraryItem({
   busy,
   item,
+  onCapturePage,
   onDelete,
   onEdit,
   onFavorite,
@@ -4088,6 +4103,7 @@ function LibraryItem({
 }: {
   busy: boolean;
   item: LibraryItemView;
+  onCapturePage: (item: LibraryItemView) => void;
   onDelete: (item: LibraryItemView) => Promise<void>;
   onEdit: (item: LibraryItemView, opener: HTMLButtonElement) => void;
   onFavorite: (item: LibraryItemView) => Promise<void>;
@@ -4186,6 +4202,7 @@ function LibraryItem({
             busy={busy}
             item={item}
             label={label}
+            onCapturePage={onCapturePage}
             onDelete={onDelete}
             onEdit={onEdit}
             onFavorite={onFavorite}
@@ -4206,6 +4223,7 @@ function ItemMenu({
   busy,
   item,
   label,
+  onCapturePage,
   onDelete,
   onEdit,
   onFavorite,
@@ -4215,6 +4233,7 @@ function ItemMenu({
   busy: boolean;
   item: LibraryItemView;
   label: string;
+  onCapturePage: (item: LibraryItemView) => void;
   onDelete: (item: LibraryItemView) => Promise<void>;
   onEdit: (item: LibraryItemView, opener: HTMLButtonElement) => void;
   onFavorite: (item: LibraryItemView) => Promise<void>;
@@ -4341,6 +4360,14 @@ function ItemMenu({
                 type="button"
               >
                 <span aria-hidden="true">✎</span> Edit details
+              </button>
+              <button
+                onClick={() => run(() => onCapturePage(item))}
+                role="menuitem"
+                type="button"
+              >
+                <span aria-hidden="true">⤓</span>{" "}
+                {item.capturedDocument ? "Recapture page" : "Capture page"}
               </button>
               <button
                 className="item-menu-danger"

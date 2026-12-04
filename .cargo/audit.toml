@@ -25,4 +25,20 @@ ignore = [
   # strings, booleans and integers, whose drops cannot. Nothing to move to
   # short of #170.
   "RUSTSEC-2026-0255",
+  # Nine unsoundness advisories published against heapless on 2026-11-18. The
+  # 0.9 line is patched and locked at 0.9.4. The 0.7 and 0.8 lines have no
+  # patched release and reach us only through the pinned Loro graph: postcard
+  # 1.1.3 (heapless 0.7.17) and loro-delta 1.13.0 (heapless 0.8.0). Both use
+  # only heapless::Vec and heapless::String; the advisories name Deque,
+  # IndexMap, SortedLinkedList, the SPSC queue, the Treiber stack, and a
+  # panicking Drop. Issue #170 tracks moving the Loro pin and removing these.
+  "RUSTSEC-2026-0574",
+  "RUSTSEC-2026-0575",
+  "RUSTSEC-2026-0576",
+  "RUSTSEC-2026-0577",
+  "RUSTSEC-2026-0578",
+  "RUSTSEC-2026-0579",
+  "RUSTSEC-2026-0580",
+  "RUSTSEC-2026-0581",
+  "RUSTSEC-2026-0582",
 ]
