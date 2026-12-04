@@ -3400,6 +3400,81 @@ function KeyboardShortcutsDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
+type ReaderTool = "note" | "assist" | "details";
+
+const READER_TOOLS: { id: ReaderTool; label: string }[] = [
+  { id: "note", label: "Note" },
+  { id: "assist", label: "Assist" },
+  { id: "details", label: "Details" },
+];
+
+const MARKDOWN_KEYS = [
+  { label: "H", title: "Heading", linePrefix: "## " },
+  { label: "B", title: "Bold", wrap: ["**", "**"] },
+  { label: "link", title: "Link", wrap: ["[", "](https://)"] },
+  { label: "list", title: "List item", linePrefix: "- " },
+  { label: "todo", title: "Todo", linePrefix: "- [ ] " },
+  { label: "code", title: "Code", wrap: ["`", "`"] },
+] as const;
+
+/**
+ * The Markdown a phone keyboard makes awkward to type, applied to whichever
+ * text area is being edited. Pointer-down is cancelled so the field keeps its
+ * focus and the keyboard stays up.
+ */
+function MarkdownKeys({
+  onChange,
+  target,
+}: {
+  onChange: (value: string) => void;
+  target: { current: HTMLTextAreaElement | null };
+}) {
+  function apply(key: (typeof MARKDOWN_KEYS)[number]) {
+    const field = target.current;
+    if (!field) return;
+    const { selectionEnd: end, selectionStart: start, value } = field;
+    let next: string;
+    let shift: number;
+    if ("linePrefix" in key) {
+      const lineStart = value.lastIndexOf("\n", start - 1) + 1;
+      next = value.slice(0, lineStart) + key.linePrefix + value.slice(lineStart);
+      shift = key.linePrefix.length;
+    } else {
+      const [open, close] = key.wrap;
+      next = value.slice(0, start) + open + value.slice(start, end) + close + value.slice(end);
+      shift = open.length;
+    }
+    onChange(next);
+    window.requestAnimationFrame(() => {
+      field.focus();
+      field.setSelectionRange(start + shift, end + shift);
+    });
+  }
+
+  return (
+    <div aria-label="Markdown" className="markdown-keys" role="toolbar">
+      {MARKDOWN_KEYS.map((key) => (
+        <button
+          aria-label={key.title}
+          key={key.label}
+          onClick={() => apply(key)}
+          onPointerDown={(event) => event.preventDefault()}
+          title={key.title}
+          type="button"
+        >
+          {key.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** A note's first non-empty line, without the Markdown that would open it. */
+function firstLine(text: string) {
+  const line = text.split("\n").find((candidate) => candidate.trim()) ?? "";
+  return line.replace(/^\s*(?:#{1,6}\s+|[-*+]\s+(?:\[[ xX]\]\s+)?|>\s+)/, "").trim();
+}
+
 interface ReaderDraft {
   title: string;
   tags: string[];
@@ -3456,6 +3531,18 @@ function ReaderView({
   );
   const [capturedContextLoading, setCapturedContextLoading] = useState(false);
   const [draft, setDraft] = useState<ReaderDraft | null>(null);
+  // Every action that is not reading lives in one of three tools. A wide
+  // window opens them beside the page; a phone starts with the page alone.
+  const defaultTool: ReaderTool = item.note?.trim() ? "note" : "details";
+  const [tool, setTool] = useState<ReaderTool | null>(() =>
+    window.matchMedia("(min-width: 64rem)").matches ? defaultTool : null,
+  );
+  /** The note while it is being typed; null while it is only being read. */
+  const [noteDraft, setNoteDraft] = useState<string | null>(null);
+  const [editBody, setEditBody] = useState<"excerpt" | "note">("excerpt");
+  const [copied, setCopied] = useState(false);
+  const bodyEditor = useRef<HTMLTextAreaElement | null>(null);
+  const noteEditor = useRef<HTMLTextAreaElement | null>(null);
   const assistant = useSyncExternalStore(assistantSession.subscribe, assistantSession.getSnapshot);
   const assistantAvailable = assistant.status === "ready" || assistant.status === "locked";
   const pageCapture = useSyncExternalStore(captureSession.subscribe, captureSession.getSnapshot);
@@ -3475,12 +3562,15 @@ function ReaderView({
   useEffect(() => {
     setExpandedImage(null);
     setDraft(null);
+    setNoteDraft(null);
+    setCopied(false);
   }, [item.id]);
 
   function startEditing() {
     // While a save has no excerpt, editing starts from the original page; the
     // copy becomes the excerpt only if the owner changes it.
     const excerpt = authoredContext ?? capturedContext ?? "";
+    setEditBody("excerpt");
     setDraft({
       title: item.title ?? "",
       tags: item.tags,
@@ -3500,6 +3590,25 @@ function ReaderView({
       ...(draft.excerpt !== draft.excerptStart ? { excerpt: draft.excerpt } : {}),
     };
     if (await onSaveEdit(item, input)) setDraft(null);
+  }
+
+  /** Saves a typed note as an ordinary edit; an unchanged one costs nothing. */
+  async function finishNote() {
+    if (noteDraft === null) return true;
+    const saved = noteDraft === (item.note ?? "") || (await onSaveEdit(item, { note: optionalText(noteDraft) }));
+    if (saved) setNoteDraft(null);
+    return saved;
+  }
+
+  async function openTool(next: ReaderTool | null) {
+    // Leaving the note keeps what was typed rather than asking about it.
+    if (!(await finishNote())) return;
+    setTool(next === tool ? null : next);
+    if (next === "note" && next !== tool && !item.note?.trim()) setNoteDraft("");
+  }
+
+  function copyLink() {
+    void navigator.clipboard?.writeText(item.url).then(() => setCopied(true), () => undefined);
   }
 
   async function useCapturedPage() {
@@ -3580,80 +3689,80 @@ function ReaderView({
   }
 
   return (
-    <section className="reader-view" aria-labelledby="reader-title">
+    <section
+      aria-labelledby="reader-title"
+      className="reader-view"
+      data-editing={draft ? "true" : undefined}
+    >
       <article className="reader-article">
         <header className="reader-toolbar">
-          <button className="reader-back" onClick={onBack} type="button">
-            <AppIcon name="back" />
-            <span>All saves</span>
-          </button>
           {draft ? (
-            <div className="reader-toolbar-actions">
-              <button className="secondary-button" onClick={() => setDraft(null)} type="button">
+            <>
+              <button className="reader-back" onClick={() => setDraft(null)} type="button">
                 Cancel
               </button>
-              <button className="primary-button" disabled={busy} onClick={() => void saveDraft()} type="button">
-                Save
-              </button>
-            </div>
+              <span className="reader-toolbar-context">Editing</span>
+              <div className="reader-toolbar-actions">
+                <button className="primary-button" disabled={busy} onClick={() => void saveDraft()} type="button">
+                  Save
+                </button>
+              </div>
+            </>
           ) : (
-          <div className="reader-toolbar-actions">
-            <button
-              aria-label={item.favorite ? "Remove favorite" : "Favorite"}
-              aria-pressed={item.favorite}
-              className="icon-button"
-              disabled={busy}
-              onClick={() => void onFavorite(item)}
-              type="button"
-            >
-              <AppIcon name="favorites" />
-            </button>
-            <button
-              aria-label="Edit save"
-              className="icon-button"
-              disabled={busy || Boolean(capture && !authoredContext && capturedContextLoading)}
-              onClick={startEditing}
-              type="button"
-            >
-              <AppIcon name="edit" />
-            </button>
-            <a
-              aria-label="Open original"
-              className="icon-button"
-              href={item.url}
-              rel="noreferrer"
-              target="_blank"
-            >
-              <AppIcon name="external" />
-            </a>
-            <button
-              aria-label="Archive"
-              className="icon-button danger-button"
-              disabled={busy}
-              onClick={() => void onDelete(item).then(onBack)}
-              type="button"
-            >
-              <AppIcon name="archive" />
-            </button>
-          </div>
+            <>
+              <button aria-label="Back to all saves" className="reader-back" onClick={onBack} type="button">
+                <AppIcon name="back" />
+                <span>All saves</span>
+              </button>
+              <span className="reader-toolbar-context">{readHostname(item.url)}</span>
+              <div className="reader-toolbar-actions">
+                <button
+                  aria-label={item.favorite ? "Remove favorite" : "Favorite"}
+                  aria-pressed={item.favorite}
+                  className="icon-button"
+                  disabled={busy}
+                  onClick={() => void onFavorite(item)}
+                  type="button"
+                >
+                  <AppIcon name="favorites" />
+                </button>
+                <button
+                  aria-label="Edit save"
+                  className="icon-button"
+                  disabled={busy || Boolean(capture && !authoredContext && capturedContextLoading)}
+                  onClick={startEditing}
+                  type="button"
+                >
+                  <AppIcon name="edit" />
+                </button>
+                {/* A wide window has no bar at its foot, so this is its way
+                    back to a closed panel. */}
+                <button
+                  aria-controls="reader-tools"
+                  aria-expanded={tool !== null}
+                  aria-label={tool === null ? "Show tools" : "Hide tools"}
+                  className="icon-button reader-tools-toggle"
+                  onClick={() => void openTool(tool ?? defaultTool)}
+                  type="button"
+                >
+                  <AppIcon name="panel" />
+                </button>
+              </div>
+            </>
           )}
         </header>
         <div className="reader-content">
-          <div className="reader-meta">
-            <span>{readHostname(item.url)} · Saved {formatDate(item.savedAt)}</span>
-          </div>
           {draft ? (
             <>
               <h1 className="sr-only" id="reader-title">Editing {label}</h1>
-              <label className="field">
-                <span>Title</span>
-                <input
-                  onChange={(event) => setDraft({ ...draft, title: event.target.value })}
-                  placeholder={item.url}
-                  type="text"
-                  value={draft.title}
-                />
-              </label>
+              <input
+                aria-label="Title"
+                className="reader-edit-title"
+                onChange={(event) => setDraft({ ...draft, title: event.target.value })}
+                placeholder={item.url}
+                type="text"
+                value={draft.title}
+              />
               <TagField
                 id="reader-edit-tags"
                 knownTags={tagVocabulary}
@@ -3662,131 +3771,254 @@ function ReaderView({
                 draft={draft.tagDraft}
                 value={draft.tags}
               />
+              {/* One body at a time, so two text areas never stack on a phone. */}
+              <div aria-label="Text to edit" className="reader-body-switch" role="group">
+                <button aria-pressed={editBody === "excerpt"} onClick={() => setEditBody("excerpt")} type="button">
+                  Excerpt
+                </button>
+                <button aria-pressed={editBody === "note"} onClick={() => setEditBody("note")} type="button">
+                  Note
+                </button>
+                {capture ? <span>original page kept</span> : null}
+              </div>
+              <MarkdownKeys
+                onChange={(value) => setDraft({ ...draft, [editBody]: value })}
+                target={bodyEditor}
+              />
+              <textarea
+                aria-label={editBody === "excerpt" ? "Excerpt" : "Note"}
+                className="reader-page-editor"
+                onChange={(event) => setDraft({ ...draft, [editBody]: event.target.value })}
+                placeholder={editBody === "excerpt" ? "Write an excerpt. Markdown works." : "Write a private note."}
+                ref={bodyEditor}
+                spellCheck={editBody === "note"}
+                value={draft[editBody]}
+              />
             </>
           ) : (
             <>
               <h1 id="reader-title">{label}</h1>
+              <div className="reader-meta">
+                <span>
+                  Saved {formatDate(item.savedAt)} · {capture ? "page captured" : "no page captured"}
+                </span>
+              </div>
               {item.tags.length > 0 ? <p className="reader-tags">{item.tags.map((tag) => <span key={tag}>#{tag}</span>)}</p> : null}
+              {/* The only thing between the header and the page: proof a note
+                  exists, and the way to it. */}
+              {item.note?.trim() ? (
+                <button
+                  className="reader-note-strip"
+                  onClick={() => {
+                    if (tool !== "note") void openTool("note");
+                  }}
+                  type="button"
+                >
+                  <strong>Note</strong>
+                  <span>{firstLine(item.note)}</span>
+                  <AppIcon name="chevron" />
+                </button>
+              ) : null}
+              <div className="reader-body">
+                {authoredContext ?? capturedContext ? (
+                  <MarkdownDocument
+                    imageBaseUrl={item.url}
+                    imagesAllowed={imagesAllowed}
+                    onLoadImages={loadImagesForItem}
+                    onOpenImage={(image, opener) =>
+                      setExpandedImage({ image, opener })
+                    }
+                    source={(authoredContext ?? capturedContext)!}
+                  />
+                ) : capture && capturedContextLoading ? (
+                  <p role="status">Loading the original page…</p>
+                ) : capture ? null : (
+                  <p>
+                    Nothing saved from this page yet.{" "}
+                    <button className="assistant-link" onClick={startEditing} type="button">Write excerpt</button>
+                    {" or "}
+                    <button className="assistant-link" disabled={capturing} onClick={requestCapture} type="button">
+                      {capturing ? "capturing the page…" : "capture the page"}
+                    </button>
+                    .
+                  </p>
+                )}
+                {capturedContextError ? (
+                  <p className="sync-error" role="alert">{capturedContextError}</p>
+                ) : null}
+              </div>
             </>
           )}
-          {capture || (captureAvailable && !draft) ? (
-            <p className="reader-capture">
-              {capture ? (
-                <span>
-                  {draft && !authoredContext
-                    ? "Original page · saves as excerpt once edited"
-                    : `Original page · ${providerLabel(capture.provenance.provider)} · ${formatDate(capture.provenance.captured_at)} · ${formatBytes(capture.byte_length)}`}
-                </span>
-              ) : null}
-              {draft ? null : (
-                <>
-                  {authoredContext && capture ? (
-                    <button className="assistant-action assistant-action-quiet" disabled={busy} onClick={() => void useCapturedPage()} type="button">
-                      Use as excerpt
-                    </button>
-                  ) : null}
-                  {captureAvailable ? (
-                    <button className="assistant-action assistant-action-quiet" disabled={capturing} onClick={requestCapture} type="button">
-                      {capturing ? "Capturing…" : capture ? "Recapture" : "Capture page"}
-                    </button>
-                  ) : null}
-                </>
-              )}
-            </p>
-          ) : null}
-          {/* Shown on every save once a provider is configured; nothing is sent
-              until one of its actions is chosen. */}
-          {assistantAvailable && !draft ? (
-            <div id="reader-assistant">
-              <ReaderAssistant
-                busy={busy}
-                item={item}
-                loadCaptured={() =>
-                  item.capturedDocument
-                    ? browserSync.loadCapturedDocument(item.capturedDocument)
-                    : Promise.resolve(null)}
-                onAddTags={(tags) => onAddSuggestedTags(item, tags)}
-                onAppendToNote={(text) => onAppendToNote(item, text)}
-                onOpenSettings={onOpenAssistantSettings}
-                onSetTitle={(title) => onSetSuggestedTitle(item, title)}
-                vocabulary={tagVocabulary}
-              />
-            </div>
-          ) : null}
-          {draft ? null : item.note?.trim() ? (
-            <aside className="reader-note">
-              <strong>Your note</strong>
-              <MarkdownDocument
-                className="reader-markdown reader-note-body"
-                imagesAllowed={false}
-                source={item.note}
-              />
-            </aside>
-          ) : null}
-          {draft ? null : (
-            <ZenBacklinks target={`item:${item.id}`} documents={documents} onOpen={onOpenDocument} />
-          )}
-          <div className="reader-body">
-            {draft ? (
-              <>
-                <label className="field">
-                  <span>Excerpt</span>
-                  <textarea
-                    className="reader-page-editor"
-                    onChange={(event) => setDraft({ ...draft, excerpt: event.target.value })}
-                    spellCheck={false}
-                    value={draft.excerpt}
-                  />
-                </label>
-                <label className="field">
-                  <span>Note</span>
-                  <textarea
-                    onChange={(event) => setDraft({ ...draft, note: event.target.value })}
-                    rows={4}
-                    value={draft.note}
-                  />
-                </label>
-              </>
-            ) : authoredContext ? (
-              <MarkdownDocument
-                imageBaseUrl={item.url}
-                imagesAllowed={imagesAllowed}
-                onLoadImages={loadImagesForItem}
-                onOpenImage={(image, opener) =>
-                  setExpandedImage({ image, opener })
-                }
-                source={authoredContext}
-              />
-            ) : capturedContext ? (
-              <MarkdownDocument
-                imageBaseUrl={item.url}
-                imagesAllowed={imagesAllowed}
-                onLoadImages={loadImagesForItem}
-                onOpenImage={(image, opener) =>
-                  setExpandedImage({ image, opener })
-                }
-                source={capturedContext}
-              />
-            ) : capture && capturedContextLoading ? (
-              <p role="status">Loading the original page…</p>
-            ) : capture ? null : (
-              <p>
-                Nothing saved from this page yet.{" "}
-                <button className="assistant-link" onClick={startEditing} type="button">Write excerpt</button>
-                {" or "}
-                <button className="assistant-link" disabled={capturing} onClick={requestCapture} type="button">
-                  {capturing ? "capturing the page…" : "capture the page"}
-                </button>
-                .
-              </p>
-            )}
-            {capturedContextError ? (
-              <p className="sync-error" role="alert">{capturedContextError}</p>
-            ) : null}
-            <p className="reader-source"><a href={item.url} rel="noreferrer" target="_blank">{readHostname(item.url)} ↗</a></p>
-          </div>
         </div>
       </article>
+      {draft ? null : (
+        <aside
+          aria-label="Tools for this save"
+          className="reader-tools"
+          data-open={tool !== null}
+          id="reader-tools"
+          onKeyDown={(event) => {
+            if (event.key !== "Escape" || tool === null) return;
+            // Closes the tool, not the Reader behind it.
+            event.stopPropagation();
+            void openTool(null);
+          }}
+        >
+          <div className="reader-tool-bar">
+            <div className="reader-tool-tabs" role="tablist">
+              {READER_TOOLS.map(({ id, label: toolLabel }) => (
+                <button
+                  aria-controls="reader-tool-pane"
+                  aria-selected={tool === id}
+                  id={`reader-tool-${id}`}
+                  key={id}
+                  onClick={() => void openTool(id)}
+                  role="tab"
+                  type="button"
+                >
+                  {toolLabel}
+                </button>
+              ))}
+            </div>
+            {tool ? (
+              <button aria-label="Close tools" className="reader-tool-close" onClick={() => void openTool(null)} type="button">
+                <AppIcon name="close" />
+              </button>
+            ) : null}
+          </div>
+          {/* Every pane is built from the same three parts: a labelled
+              section, plain text, and full-width action rows. */}
+          {tool ? (
+            <div
+              aria-labelledby={`reader-tool-${tool}`}
+              className="reader-tool-pane"
+              id="reader-tool-pane"
+              role="tabpanel"
+            >
+              {tool === "note" ? (
+                noteDraft !== null ? (
+                  <section className="tool-section tool-section-fill">
+                    <h3 className="tool-label">Your note<span>private</span></h3>
+                    <MarkdownKeys onChange={setNoteDraft} target={noteEditor} />
+                    <textarea
+                      aria-label="Note"
+                      autoFocus
+                      className="reader-tool-editor"
+                      onChange={(event) => setNoteDraft(event.target.value)}
+                      placeholder="Write a private note. Markdown, lists, and todos work."
+                      ref={noteEditor}
+                      value={noteDraft}
+                    />
+                    <div className="tool-rows">
+                      <button className="tool-row tool-row-primary" disabled={busy} onClick={() => void finishNote()} type="button">
+                        Done
+                      </button>
+                    </div>
+                  </section>
+                ) : (
+                  <section className="tool-section">
+                    <h3 className="tool-label">Your note<span>private</span></h3>
+                    <MarkdownDocument
+                      className="reader-markdown reader-note-body"
+                      imagesAllowed={false}
+                      source={item.note ?? ""}
+                    />
+                    <div className="tool-rows">
+                      <button className="tool-row" onClick={() => setNoteDraft(item.note ?? "")} type="button">
+                        Edit note
+                      </button>
+                    </div>
+                  </section>
+                )
+              ) : tool === "assist" ? (
+                assistantAvailable ? (
+                  <ReaderAssistant
+                    busy={busy}
+                    item={item}
+                    loadCaptured={() =>
+                      item.capturedDocument
+                        ? browserSync.loadCapturedDocument(item.capturedDocument)
+                        : Promise.resolve(null)}
+                    onAddTags={(tags) => onAddSuggestedTags(item, tags)}
+                    onAppendToNote={(text) => onAppendToNote(item, text)}
+                    onOpenSettings={onOpenAssistantSettings}
+                    onSetTitle={(title) => onSetSuggestedTitle(item, title)}
+                    vocabulary={tagVocabulary}
+                  />
+                ) : (
+                  <section className="tool-section">
+                    <h3 className="tool-label">Assistant<span>not set up</span></h3>
+                    <p className="tool-text">
+                      Suggests tags, a title, or a summary for this save with your own model key.
+                      Nothing is sent until you ask.
+                    </p>
+                    <div className="tool-rows">
+                      <button className="tool-row" onClick={onOpenAssistantSettings} type="button">
+                        Set up assistant
+                      </button>
+                    </div>
+                  </section>
+                )
+              ) : (
+                <>
+                  <section className="tool-section">
+                    <h3 className="tool-label">Page</h3>
+                    <p className="tool-text">
+                      {capture
+                        ? `Captured ${formatDate(capture.provenance.captured_at)} · ${providerLabel(capture.provenance.provider)} · ${formatBytes(capture.byte_length)}`
+                        : "No page captured yet."}
+                    </p>
+                    <div className="tool-rows">
+                      <button className="tool-row" disabled={capturing || !captureAvailable} onClick={requestCapture} type="button">
+                        {capturing ? "Capturing…" : capture ? "Recapture" : "Capture page"}
+                        {captureAvailable && pageCapture.status !== "ready" ? <small>needs a key · opens Settings</small> : null}
+                      </button>
+                      {authoredContext && capture ? (
+                        <button className="tool-row" disabled={busy} onClick={() => void useCapturedPage()} type="button">
+                          Use as excerpt
+                          <small>replaces the excerpt</small>
+                        </button>
+                      ) : null}
+                    </div>
+                  </section>
+                  <section className="tool-section">
+                    <h3 className="tool-label">Source</h3>
+                    <p className="tool-text">{item.url}</p>
+                    <div className="tool-rows">
+                      <a className="tool-row" href={item.url} rel="noreferrer" target="_blank">
+                        Open original
+                        <small>new tab</small>
+                      </a>
+                      <button className="tool-row" onClick={copyLink} type="button">
+                        Copy link
+                        {copied ? <small>copied</small> : null}
+                      </button>
+                    </div>
+                  </section>
+                  <ZenBacklinks target={`item:${item.id}`} documents={documents} onOpen={onOpenDocument} />
+                  <section className="tool-section">
+                    <h3 className="tool-label">Save</h3>
+                    <div className="tool-rows">
+                      <button className="tool-row" disabled={busy} onClick={startEditing} type="button">
+                        Edit details
+                      </button>
+                      <button
+                        className="tool-row tool-row-danger"
+                        disabled={busy}
+                        onClick={() => void onDelete(item).then(onBack)}
+                        type="button"
+                      >
+                        Archive
+                        <small>undo is offered</small>
+                      </button>
+                    </div>
+                  </section>
+                </>
+              )}
+            </div>
+          ) : null}
+        </aside>
+      )}
       {expandedImage ? (
         <div
           aria-label={expandedImage.image.alt || "Expanded image"}

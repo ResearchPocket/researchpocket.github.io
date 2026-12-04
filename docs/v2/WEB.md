@@ -317,6 +317,23 @@ Prompts, payload bounds, and output parsing live in `src/assistant/prompts.ts`.
 Settings and an opted-in key are stored per library in the credential database
 and never sync. See [ADR 0015](./ADR_0015_BYOK_AI_ASSISTANCE.md).
 
+### Reader frame
+
+An open save has one home for each kind of action. The toolbar holds only
+back, the source host, favorite, and edit. The column is the title, one meta
+line, tags, a one-line note strip when a note exists, and then the page. Every
+other action lives in three tools: **Note** (read it, or type it and press
+**Done**), **Assist** (the assistant's actions and proposals), and **Details**
+(page capture, source, linked-from, edit details, copy link, and archive). On a
+wide window the tools are a panel beside the page, shown or hidden from the
+toolbar; on a phone they are a bar at the foot of the screen and an open tool
+rises over the page. All three tools are built from the same parts: a labelled
+section, plain text, and full-width action rows. Editing replaces the toolbar with **Cancel** and **Save**, hides the
+tools, and edits the title and one body at a time (**Excerpt** or **Note**) in
+place. The proposal and its mockups are in
+[`sketches/document-frame`](./sketches/document-frame/README.md); Zen does not
+use the frame yet.
+
 ### Page capture
 
 **Settings → Assistant → Page capture** takes a Firecrawl key, checked with
