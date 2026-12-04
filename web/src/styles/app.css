@@ -2031,6 +2031,8 @@ footer {
     .reader-note-strip,
     .reader-body-switch button,
     .markdown-keys button,
+    .today-pick,
+    .today-skip,
     .masthead-back
   ):active:not(:disabled):not([aria-disabled="true"]):not([aria-busy="true"]) {
   background: var(--color-control-pressed);
@@ -3016,7 +3018,9 @@ kbd {
 /* The measure is the text column alone. The gutters sit outside it, so the cap
    has to carry both or a chosen width would arrive that much narrower than it
    reads. Full width is `--reader-measure: 100%`, which resolves wider than the
-   column can be, so the cap simply never binds. */
+   column can be, so the cap simply never binds. Nothing inside the column
+   sets a width of its own: a second cap there would silently override the
+   owner's choice. */
 .reader-content {
   --reader-gutter: clamp(1.5rem, 4vw, 3rem);
   box-sizing: border-box;
@@ -3087,7 +3091,6 @@ kbd {
   font-size: 0.875rem;
   gap: 1rem;
   line-height: 1.75;
-  max-width: var(--measure);
   min-width: 0;
   width: 100%;
 }
@@ -3099,7 +3102,6 @@ kbd {
 .reader-page-editor {
   font-size: var(--font-size-sm);
   line-height: var(--line-height-body);
-  max-width: var(--measure);
   min-height: 60vh;
   resize: vertical;
   width: 100%;
@@ -5377,6 +5379,137 @@ kbd {
   }
 }
 
+/* ---- Today --------------------------------------------------------------- */
+
+/* A reading desk, not a timeline: one centred column like the Zen index. It
+   uses the Reader panel's parts: a quiet label per lane, rows that highlight
+   under the pointer, and no rules between them. */
+.today {
+  min-block-size: 100%;
+}
+
+.today-column {
+  inline-size: 100%;
+  margin: 0 auto;
+  max-inline-size: 40rem;
+  padding: 3rem 1.5rem 4rem;
+}
+
+.today-header {
+  align-items: baseline;
+  display: flex;
+  gap: 0.875rem;
+  justify-content: space-between;
+}
+
+.today-header h2 {
+  font-size: var(--font-size-xl);
+  letter-spacing: -0.025em;
+  line-height: 1;
+  margin: 0;
+}
+
+.today-header span {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+}
+
+.today-empty {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  margin: 1.75rem 0 0;
+}
+
+.today-lane {
+  margin-block-start: 2.25rem;
+}
+
+.today-lane h3 {
+  align-items: baseline;
+  color: var(--color-text-muted);
+  display: flex;
+  font-size: var(--font-size-xs);
+  font-weight: 400;
+  gap: 0.75rem;
+  justify-content: space-between;
+  letter-spacing: 0.08em;
+  margin: 0;
+  text-transform: uppercase;
+}
+
+.today-lane h3 span {
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.today-lane ul {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+}
+
+.today-lane li {
+  align-items: stretch;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  margin-inline: -0.5rem;
+}
+
+.today-pick {
+  background: transparent;
+  border: var(--rule) solid transparent;
+  column-gap: 1rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: 0.5rem;
+  row-gap: 0.125rem;
+  text-align: start;
+}
+
+.today-pick-title {
+  font-size: var(--font-size-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.today-pick-age,
+.today-pick-meta {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-tight);
+}
+
+.today-pick-age {
+  white-space: nowrap;
+}
+
+.today-pick-meta {
+  grid-column: 1 / -1;
+}
+
+.today-skip {
+  align-items: center;
+  background: transparent;
+  border: var(--rule) solid transparent;
+  color: var(--color-text-muted);
+  display: flex;
+  padding-inline: 0.5rem;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .today-pick:hover,
+  .today-skip:hover {
+    background: var(--color-surface-raised);
+  }
+}
+
+@media (max-width: 48rem) {
+  .today-column {
+    padding: 1.5rem 1rem 3rem;
+  }
+}
+
 /* ---- Reader frame -------------------------------------------------------- */
 
 /* One home per kind of action: the toolbar says where you are, the column is
@@ -5410,7 +5543,6 @@ kbd {
   gap: 0.625rem;
   grid-template-columns: auto minmax(0, 1fr) auto;
   margin: 1rem 0 1.25rem;
-  max-width: var(--measure);
   padding: 0 0.75rem;
   text-align: start;
   width: 100%;
@@ -5449,7 +5581,10 @@ kbd {
   min-width: 0;
 }
 
+/* The same height as the Reader's toolbar, border included, so the two
+   rules meet as one line across the window. */
 .reader-tool-bar {
+  block-size: 3rem;
   display: flex;
 }
 
@@ -5465,7 +5600,7 @@ kbd {
   border-block-end: 0.125rem solid transparent;
   color: var(--color-text-muted);
   font-size: var(--font-size-sm);
-  min-height: 3rem;
+  min-height: 0;
   padding: 0 1rem;
 }
 
@@ -5531,6 +5666,30 @@ kbd {
 .tool-hint {
   color: var(--color-text-muted);
   font-size: var(--font-size-xs);
+}
+
+/* Facts about the panel's subject, as aligned label and value pairs. */
+.tool-facts {
+  display: grid;
+  font-size: var(--font-size-xs);
+  gap: 0.25rem;
+  margin: 0;
+}
+
+.tool-facts > div {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: 3.25rem minmax(0, 1fr);
+}
+
+.tool-facts dt {
+  color: var(--color-text-muted);
+}
+
+.tool-facts dd {
+  color: var(--color-text-soft);
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .tool-rows,
@@ -5675,7 +5834,6 @@ kbd {
   display: flex;
   gap: 1.25rem;
   margin-block-start: 0.5rem;
-  max-width: var(--measure);
 }
 
 .reader-body-switch button {
@@ -5705,7 +5863,6 @@ kbd {
   display: flex;
   gap: 0.25rem;
   margin-inline: -0.5rem;
-  max-width: var(--measure);
 }
 
 .markdown-keys button {

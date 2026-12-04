@@ -185,6 +185,12 @@ export function describeFailure(error: unknown, connection: Pick<Connection, "pr
     if (status === 429) {
       return new AssistantError("rate", `${label} is rate limiting requests. Wait a moment and try again.${suffix}`);
     }
+    if (/does not support chat|not a chat model|not supported in the v1\/chat/iu.test(detail ?? "")) {
+      return new AssistantError(
+        "model",
+        `${label} lists that model, but it cannot answer chat requests; it is probably a speech or audio model. Choose another model in Settings → Assistant.`,
+      );
+    }
     if (status >= 500) {
       return new AssistantError("provider", `${label} had a server error. Try again shortly.${suffix}`);
     }
@@ -285,7 +291,12 @@ export interface ModelOption {
   created: number | null;
 }
 
-const NON_CHAT_MODEL = /embed|whisper|tts|dall-e|moderation|davinci|babbage|transcribe|audio|realtime|image|search|rerank|guard|computer-use|sora|veo|imagen|lyria/iu;
+/**
+ * Providers list speech, image, and classifier models beside chat ones and do
+ * not say which is which, so the picker leaves out the families known not to
+ * chat. A model missed here still fails with a plain explanation.
+ */
+const NON_CHAT_MODEL = /embed|whisper|tts|orpheus|playai|speech|voice|kokoro|dall-e|flux|diffusion|ocr|moderation|davinci|babbage|transcribe|audio|realtime|image|search|rerank|guard|computer-use|sora|veo|imagen|lyria/iu;
 
 function timestamp(value: unknown) {
   if (typeof value === "number" && Number.isFinite(value)) return value < 1e12 ? value * 1000 : value;

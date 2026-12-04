@@ -1,8 +1,9 @@
 export function AppIcon({ name }: {
-  name: "saves" | "favorites" | "archive" | "zen" | "tags" | "sync" | "settings" | "back" | "edit" | "external" | "assistant" | "link" | "close" | "chevron" | "panel";
+  name: "saves" | "today" | "favorites" | "archive" | "zen" | "tags" | "sync" | "settings" | "back" | "edit" | "external" | "assistant" | "link" | "close" | "chevron" | "panel";
 }) {
   const paths = {
     saves: <><path d="M5 3h14v18l-7-4-7 4z" /><path d="M9 7h6" /></>,
+    today: <><circle cx="12" cy="12" r="4" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1" /></>,
     favorites: <path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z" />,
     archive: <><path d="M3 4h18v5H3zM5 9v12h14V9M9 13h6" /></>,
     zen: <><path d="M5 3h10l4 4v14H5zM14 3v5h5M9 12h6M9 16h4" /></>,

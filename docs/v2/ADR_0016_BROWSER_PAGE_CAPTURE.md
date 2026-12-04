@@ -90,7 +90,9 @@ So an unedited capture costs no merged text. Its text is copied into the excerpt
 only when the owner edits it or chooses **Use as excerpt**, and then the
 excerpt holds exactly what the owner decided to keep, usually a trimmed page.
 The original stays immutable for later reference or a fresh copy; **Recapture**
-replaces it, and Undo after a recapture points back at the version it replaced.
+fetches a new copy and holds it in the tab; it replaces the original only when
+the owner chooses **Replace saved page**, and Undo then points back at the
+version it replaced.
 
 This changes no protocol, schema, or projection: native clients already apply
 and display the register.
