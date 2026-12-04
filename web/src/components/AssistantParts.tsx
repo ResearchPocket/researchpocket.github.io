@@ -10,13 +10,20 @@ const SHORT_FIELD_NAMES: Record<string, string> = {
   "End of the document": "document end",
 };
 
-/** "title, URL, excerpt · 1.2k" — every field a request sends, and its size. */
+/** Every field a request sends, by short name, and how much text that is. */
+export function summarizeFields(fields: RequestField[]) {
+  return {
+    names: fields.map(({ label }) => SHORT_FIELD_NAMES[label] ?? shortFieldName(label)),
+    size: compactCount(fields.reduce((sum, { characters }) => sum + characters, 0)),
+    trimmed: fields.some(({ truncated }) => truncated),
+  };
+}
+
+/** "title, URL, excerpt · 1.2k" — the same summary on one line. */
 export function describeFields(fields: RequestField[]) {
   if (fields.length === 0) return "nothing yet";
-  const names = fields.map(({ label }) => SHORT_FIELD_NAMES[label] ?? shortFieldName(label));
-  const total = fields.reduce((sum, { characters }) => sum + characters, 0);
-  const trimmed = fields.some(({ truncated }) => truncated) ? ", trimmed" : "";
-  return `${names.join(", ")} · ${compactCount(total)}${trimmed}`;
+  const { names, size, trimmed } = summarizeFields(fields);
+  return `${names.join(", ")} · ${size}${trimmed ? ", trimmed" : ""}`;
 }
 
 /** "Your tag names (200)" → "tags"; "Linked saves (3): title, …" → "linked saves". */

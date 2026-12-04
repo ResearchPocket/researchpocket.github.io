@@ -22,6 +22,7 @@ import { scrapeMarkdown } from "./capture/firecrawl.ts";
 import { captureSession } from "./capture/session.ts";
 import { ZenBacklinks } from "./components/ZenBacklinks.tsx";
 import { LibraryGraph } from "./components/LibraryGraph.tsx";
+import { TodayView } from "./components/TodayView.tsx";
 import {
   ZenWorkspace,
   type ZenMentionTarget,
@@ -74,7 +75,7 @@ type LifecycleFilter = "active" | "deleted" | "all";
 type SearchScope = "all" | "title" | "url" | "context" | "tags";
 type SortMode = "recent" | "oldest" | "title";
 type TagMatchMode = "any" | "all";
-type WorkspaceView = "library" | "settings" | "sync" | "zen";
+type WorkspaceView = "library" | "settings" | "sync" | "today" | "zen";
 /**
  * Graph is a projection of the library, not a fourth view: the same search,
  * tags, favourites and lifecycle filter drive both, so switching modes never
@@ -290,6 +291,8 @@ export function App() {
   const [editingItem, setEditingItem] = useState<LibraryItemView | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [capturingIds, setCapturingIds] = useState<ReadonlySet<string>>(() => new Set());
+  // A recapture waits here, in this tab only, until the owner keeps or discards it.
+  const [pendingCaptures, setPendingCaptures] = useState<ReadonlyMap<string, string>>(() => new Map());
   const [autoBootstrapAttempted, setAutoBootstrapAttempted] = useState(false);
   const [announcement, setAnnouncement] = useState("");
   const [localError, setLocalError] = useState<string | null>(null);
@@ -387,11 +390,11 @@ export function App() {
     // history entry through changeLibraryMode.
   }, []);
 
-  // Co-mention edges are the one part of the graph that is not already in
-  // memory, so the bodies are read only when the graph is actually on screen.
+  // Mentions are the one input the graph and Today need that is not already in
+  // memory, so the bodies are read only when one of them is actually on screen.
   useEffect(() => {
     if (!libraryState.initialized) return;
-    if (view !== "library" || libraryMode !== "graph") return;
+    if (view !== "today" && (view !== "library" || libraryMode !== "graph")) return;
     let active = true;
     void libraryRepository
       .listZenMentions()
@@ -555,6 +558,10 @@ export function App() {
             event.preventDefault();
             setOpenZen(null);
             navigateToView("zen");
+            return;
+          case "t":
+            event.preventDefault();
+            navigateToView("today");
             return;
         }
       }
@@ -1038,21 +1045,25 @@ export function App() {
   }
 
   /**
-   * Fetches the whole page with Firecrawl and attaches it to the save. It runs
-   * beside other work rather than blocking it: the save already exists, and a
-   * failure leaves it exactly as it was, ready to capture again.
+   * Fetches the whole page with Firecrawl. A first capture is attached to the
+   * save at once. With `review`, the fetched page replaces nothing: it is held
+   * until the owner keeps it. Either way it runs beside other work, and a
+   * failure leaves the save exactly as it was.
    */
-  async function capturePage(itemId: string, url: string) {
+  async function capturePage(itemId: string, url: string, review = false) {
     const apiKey = captureSession.key();
     if (!apiKey || capturingIds.has(itemId)) return;
     setCapturingIds((current) => new Set(current).add(itemId));
     setAnnouncement("Capturing the page…");
     try {
       const markdown = await scrapeMarkdown(apiKey, url);
-      const change = await libraryRepository.captureItemPage(itemId, markdown, url);
-      setAnnouncement("Page captured.");
-      // A recapture replaces a version the owner may have trimmed by hand.
-      if (change && "captured_document" in change.mutation) offerUndo(change, "Page recaptured.");
+      if (review) {
+        setPendingCaptures((current) => new Map(current).set(itemId, markdown));
+        setAnnouncement("New capture ready. Open the save to keep or discard it.");
+      } else {
+        await libraryRepository.captureItemPage(itemId, markdown, url);
+        setAnnouncement("Page captured.");
+      }
     } catch (error: unknown) {
       setLocalError(readError(error));
       setAnnouncement("Page capture failed.");
@@ -1070,8 +1081,31 @@ export function App() {
    * this tab it leads to where the key is entered rather than doing nothing.
    */
   function requestPageCapture(item: LibraryItemView) {
-    if (captureSession.getSnapshot().status === "ready") void capturePage(item.id, item.url);
-    else openAssistantSettings();
+    if (captureSession.getSnapshot().status === "ready") {
+      void capturePage(item.id, item.url, Boolean(item.capturedDocument));
+    } else openAssistantSettings();
+  }
+
+  function discardPendingCapture(item: LibraryItemView) {
+    setPendingCaptures((current) => {
+      const next = new Map(current);
+      next.delete(item.id);
+      return next;
+    });
+  }
+
+  async function keepPendingCapture(item: LibraryItemView) {
+    const markdown = pendingCaptures.get(item.id);
+    if (markdown === undefined) return;
+    let undo: UndoableChange | null = null;
+    const kept = await runAction("Replace captured page", "Captured page replaced.", () =>
+      libraryRepository.captureItemPage(item.id, markdown, item.url).then((change) => {
+        undo = change ?? null;
+      }),
+    );
+    if (!kept) return;
+    discardPendingCapture(item);
+    offerUndo(undo, "Captured page replaced.");
   }
 
   async function deleteItem(item: LibraryItemView) {
@@ -1456,6 +1490,15 @@ export function App() {
               one of these two, so only one reaches the accessibility tree. */}
           <nav aria-label="Workspace navigation" className="rail-glyphs">
             <button
+              aria-current={view === "today" ? "page" : undefined}
+              onClick={() => navigateToView("today")}
+              title="Today"
+              type="button"
+            >
+              <AppIcon name="today" />
+              <span className="sr-only">Today</span>
+            </button>
+            <button
               aria-current={
                 view === "library" && filter === "active" && !favoriteOnly ? "page" : undefined
               }
@@ -1553,6 +1596,20 @@ export function App() {
 
           <div className="rail-full">
             <nav aria-label="Library views" className="rail-nav">
+              <button
+                aria-current={view === "today" ? "page" : undefined}
+                onClick={() => navigateToView("today")}
+                type="button"
+              >
+                <span className="rail-destination"><AppIcon name="today" />Today</span>
+                <span className="rail-nav-trailing">
+                  <kbd
+                    aria-hidden="true"
+                    className={`rail-shortcut-hint${shortcutHintsVisible ? " rail-shortcut-hint-visible" : ""}`}
+                  >T</kbd>
+                  <small aria-hidden="true" />
+                </span>
+              </button>
               <button
                 aria-current={view === "library" && filter === "active" && !favoriteOnly ? "page" : undefined}
                 onClick={() => {
@@ -1738,6 +1795,9 @@ export function App() {
             onOpenAssistantSettings={openAssistantSettings}
             capturing={capturingIds.has(readerItem.id)}
             onCapturePage={requestPageCapture}
+            pendingCapture={pendingCaptures.get(readerItem.id) ?? null}
+            onKeepCapture={keepPendingCapture}
+            onDiscardCapture={discardPendingCapture}
             onSaveEdit={saveReaderEdit}
             tagVocabulary={tagVocabulary}
             documents={zenDocuments}
@@ -1804,6 +1864,21 @@ export function App() {
               title: item.title?.trim() || item.url, detail: item.url,
             })),
           ]}
+          onOpenItem={(itemId) => {
+            const item = items.find((entry) => entry.id === itemId && !entry.deleted);
+            if (item) openReader(item);
+          }}
+        />
+
+        <TodayView
+          documents={zenDocuments}
+          hidden={view !== "today" || readerItem !== null}
+          items={items}
+          mentions={zenMentions}
+          onOpenDocument={(documentId) => {
+            navigateToView("zen");
+            void openZenDocument(documentId);
+          }}
           onOpenItem={(itemId) => {
             const item = items.find((entry) => entry.id === itemId && !entry.deleted);
             if (item) openReader(item);
@@ -2222,6 +2297,10 @@ export function App() {
             setCommandOpen(false);
             navigateToView("zen");
             void openZenDocument(documentId);
+          }}
+          onOpenToday={() => {
+            setCommandOpen(false);
+            navigateToView("today");
           }}
           onOpenZenWorkspace={() => {
             setCommandOpen(false);
@@ -3112,6 +3191,7 @@ function CommandPalette({
   onNewZenDocument,
   onOpenItem,
   onOpenZenDocument,
+  onOpenToday,
   onOpenZenWorkspace,
   onSwitchLibrary,
   onSync,
@@ -3127,6 +3207,7 @@ function CommandPalette({
   onNewZenDocument: () => void;
   onOpenItem: (item: LibraryItemView) => void;
   onOpenZenDocument: (documentId: string) => void;
+  onOpenToday: () => void;
   onOpenZenWorkspace: () => void;
   onSwitchLibrary: (profileId: string) => void;
   onSync: () => void;
@@ -3210,6 +3291,13 @@ function CommandPalette({
       primary: "Save a URL",
       hint: "new save",
       run: onNewSave,
+    },
+    {
+      key: "action-today",
+      group: "Actions",
+      primary: "Today",
+      hint: "what to read and work on next",
+      run: onOpenToday,
     },
     {
       key: "action-zen",
@@ -3367,6 +3455,7 @@ function KeyboardShortcutsDialog({ onClose }: { onClose: () => void }) {
             <div><dt>Archive</dt><dd><kbd>{mac ? "Ctrl V" : "Ctrl Alt V"}</kbd></dd></div>
             <div><dt>Graph</dt><dd><kbd>{mac ? "Ctrl G" : "Ctrl Alt G"}</kbd></dd></div>
             <div><dt>Documents</dt><dd><kbd>{mac ? "Ctrl D" : "Ctrl Alt D"}</kbd></dd></div>
+            <div><dt>Today</dt><dd><kbd>{mac ? "Ctrl T" : "Ctrl Alt T"}</kbd></dd></div>
             <div><dt>Search library</dt><dd><kbd>/</kbd></dd></div>
           </dl>
         </section>
@@ -3401,6 +3490,33 @@ function KeyboardShortcutsDialog({ onClose }: { onClose: () => void }) {
 }
 
 type ReaderTool = "note" | "assist" | "details";
+
+const READER_TOOL_STORAGE_KEY = "researchpocket.ui.reader-tool";
+
+/**
+ * The panel's last state on a wide window: a tool, or "closed". A phone never
+ * reads it, because there an open tool covers the page it was opened to read.
+ */
+function readReaderToolPreference(): ReaderTool | null {
+  if (!window.matchMedia("(min-width: 48.01rem)").matches) return null;
+  try {
+    const stored = window.localStorage.getItem(READER_TOOL_STORAGE_KEY);
+    if (stored === "closed") return null;
+    if (stored === "note" || stored === "assist" || stored === "details") return stored;
+  } catch {
+    // Storage can be unavailable; the default below still applies.
+  }
+  return window.matchMedia("(min-width: 64rem)").matches ? "details" : null;
+}
+
+function writeReaderToolPreference(tool: ReaderTool | null) {
+  if (!window.matchMedia("(min-width: 48.01rem)").matches) return;
+  try {
+    window.localStorage.setItem(READER_TOOL_STORAGE_KEY, tool ?? "closed");
+  } catch {
+    // A preference that cannot be kept is not worth interrupting reading for.
+  }
+}
 
 const READER_TOOLS: { id: ReaderTool; label: string }[] = [
   { id: "note", label: "Note" },
@@ -3490,6 +3606,9 @@ function ReaderView({
   capturing,
   item,
   onCapturePage,
+  pendingCapture,
+  onKeepCapture,
+  onDiscardCapture,
   onSaveEdit,
   onAddSuggestedTags,
   onAppendToNote,
@@ -3505,6 +3624,10 @@ function ReaderView({
   busy: boolean;
   capturing: boolean;
   onCapturePage: (item: LibraryItemView) => void;
+  /** A recaptured page that has not replaced the saved one yet. */
+  pendingCapture: string | null;
+  onKeepCapture: (item: LibraryItemView) => Promise<void>;
+  onDiscardCapture: (item: LibraryItemView) => void;
   onSaveEdit: (item: LibraryItemView, input: EditInput) => Promise<boolean>;
   documents: PersistedZenDocument[];
   onOpenDocument(documentId: string): void;
@@ -3532,11 +3655,10 @@ function ReaderView({
   const [capturedContextLoading, setCapturedContextLoading] = useState(false);
   const [draft, setDraft] = useState<ReaderDraft | null>(null);
   // Every action that is not reading lives in one of three tools. A wide
-  // window opens them beside the page; a phone starts with the page alone.
+  // window keeps the panel as the owner last left it, open on a tool or
+  // closed; a phone always starts with the page alone.
   const defaultTool: ReaderTool = item.note?.trim() ? "note" : "details";
-  const [tool, setTool] = useState<ReaderTool | null>(() =>
-    window.matchMedia("(min-width: 64rem)").matches ? defaultTool : null,
-  );
+  const [tool, setTool] = useState<ReaderTool | null>(() => readReaderToolPreference());
   /** The note while it is being typed; null while it is only being read. */
   const [noteDraft, setNoteDraft] = useState<string | null>(null);
   const [editBody, setEditBody] = useState<"excerpt" | "note">("excerpt");
@@ -3603,7 +3725,9 @@ function ReaderView({
   async function openTool(next: ReaderTool | null) {
     // Leaving the note keeps what was typed rather than asking about it.
     if (!(await finishNote())) return;
-    setTool(next === tool ? null : next);
+    const opened = next === tool ? null : next;
+    setTool(opened);
+    writeReaderToolPreference(opened);
     if (next === "note" && next !== tool && !item.note?.trim()) setNoteDraft("");
   }
 
@@ -3662,6 +3786,53 @@ function ReaderView({
     if (expandedImage) imageCloseRef.current?.focus();
   }, [expandedImage]);
 
+  // The page is the same section in Assist, where it decides what a model can
+  // read, and in Details. A recapture is shown here as a choice and replaces
+  // the saved page only when the owner keeps it.
+  const pageSection = (
+    <section className="tool-section">
+      <h3 className="tool-label">Page</h3>
+      <p className="tool-text">
+        {capture
+          ? `Captured ${formatDate(capture.provenance.captured_at)} · ${providerLabel(capture.provenance.provider)} · ${formatBytes(capture.byte_length)}`
+          : "No page captured yet."}
+      </p>
+      {pendingCapture !== null && capture ? (
+        <>
+          <p className="tool-text">
+            New capture ready · {formatBytes(new Blob([pendingCapture]).size)}. The saved page is unchanged.
+          </p>
+          <div className="tool-rows">
+            <button className="tool-row tool-row-primary" disabled={busy} onClick={() => void onKeepCapture(item)} type="button">
+              Replace saved page
+              <small>undo is offered</small>
+            </button>
+            <button className="tool-row" disabled={busy} onClick={() => onDiscardCapture(item)} type="button">
+              Discard new capture
+            </button>
+          </div>
+        </>
+      ) : (
+        <div className="tool-rows">
+          <button className="tool-row" disabled={capturing || !captureAvailable} onClick={requestCapture} type="button">
+            {capturing ? "Capturing…" : capture ? "Recapture" : "Capture page"}
+            {captureAvailable && pageCapture.status !== "ready" ? (
+              <small>needs a key · opens Settings</small>
+            ) : capture && !capturing ? (
+              <small>you choose whether to keep it</small>
+            ) : null}
+          </button>
+          {authoredContext && capture ? (
+            <button className="tool-row" disabled={busy} onClick={() => void useCapturedPage()} type="button">
+              Use as excerpt
+              <small>replaces the excerpt</small>
+            </button>
+          ) : null}
+        </div>
+      )}
+    </section>
+  );
+
   function loadImagesForItem() {
     setItemsWithImages((current) => {
       const next = new Set(current);
@@ -3714,7 +3885,13 @@ function ReaderView({
                 <AppIcon name="back" />
                 <span>All saves</span>
               </button>
-              <span className="reader-toolbar-context">{readHostname(item.url)}</span>
+              {/* The source is one click from the page, without opening a tool. */}
+              <span className="reader-toolbar-context">
+                <a href={item.url} rel="noreferrer" target="_blank" title={`Open ${item.url} in a new tab`}>
+                  {readHostname(item.url)}
+                  <AppIcon name="external" />
+                </a>
+              </span>
               <div className="reader-toolbar-actions">
                 <button
                   aria-label={item.favorite ? "Remove favorite" : "Favorite"}
@@ -3918,20 +4095,25 @@ function ReaderView({
                 ) : (
                   <section className="tool-section">
                     <h3 className="tool-label">Your note<span>private</span></h3>
-                    <MarkdownDocument
-                      className="reader-markdown reader-note-body"
-                      imagesAllowed={false}
-                      source={item.note ?? ""}
-                    />
+                    {item.note?.trim() ? (
+                      <MarkdownDocument
+                        className="reader-markdown reader-note-body"
+                        imagesAllowed={false}
+                        source={item.note}
+                      />
+                    ) : (
+                      <p className="tool-text">No note on this save yet.</p>
+                    )}
                     <div className="tool-rows">
                       <button className="tool-row" onClick={() => setNoteDraft(item.note ?? "")} type="button">
-                        Edit note
+                        {item.note?.trim() ? "Edit note" : "Write a note"}
                       </button>
                     </div>
                   </section>
                 )
               ) : tool === "assist" ? (
                 assistantAvailable ? (
+                  <>
                   <ReaderAssistant
                     busy={busy}
                     item={item}
@@ -3945,12 +4127,13 @@ function ReaderView({
                     onSetTitle={(title) => onSetSuggestedTitle(item, title)}
                     vocabulary={tagVocabulary}
                   />
+                  {pageSection}
+                  </>
                 ) : (
                   <section className="tool-section">
                     <h3 className="tool-label">Assistant<span>not set up</span></h3>
                     <p className="tool-text">
                       Suggests tags, a title, or a summary for this save with your own model key.
-                      Nothing is sent until you ask.
                     </p>
                     <div className="tool-rows">
                       <button className="tool-row" onClick={onOpenAssistantSettings} type="button">
@@ -3961,26 +4144,7 @@ function ReaderView({
                 )
               ) : (
                 <>
-                  <section className="tool-section">
-                    <h3 className="tool-label">Page</h3>
-                    <p className="tool-text">
-                      {capture
-                        ? `Captured ${formatDate(capture.provenance.captured_at)} · ${providerLabel(capture.provenance.provider)} · ${formatBytes(capture.byte_length)}`
-                        : "No page captured yet."}
-                    </p>
-                    <div className="tool-rows">
-                      <button className="tool-row" disabled={capturing || !captureAvailable} onClick={requestCapture} type="button">
-                        {capturing ? "Capturing…" : capture ? "Recapture" : "Capture page"}
-                        {captureAvailable && pageCapture.status !== "ready" ? <small>needs a key · opens Settings</small> : null}
-                      </button>
-                      {authoredContext && capture ? (
-                        <button className="tool-row" disabled={busy} onClick={() => void useCapturedPage()} type="button">
-                          Use as excerpt
-                          <small>replaces the excerpt</small>
-                        </button>
-                      ) : null}
-                    </div>
-                  </section>
+                  {pageSection}
                   <section className="tool-section">
                     <h3 className="tool-label">Source</h3>
                     <p className="tool-text">{item.url}</p>
@@ -5001,6 +5165,7 @@ function readWorkspaceView(): WorkspaceView {
   const hash = window.location.hash;
   if (hash === "#sync" || hash === "#restore") return "sync";
   if (hash === "#settings") return "settings";
+  if (hash === "#today") return "today";
   // The reader is a library surface, so a deep-linked item closes back into the
   // library rather than into the default workspace.
   if (hash === "#library" || hash.startsWith("#item=")) return "library";
@@ -5183,6 +5348,7 @@ function readStateError(error: unknown) {
 function formatViewLabel(view: WorkspaceView) {
   if (view === "library") return "Library";
   if (view === "zen") return "Zen";
+  if (view === "today") return "Today";
   if (view === "sync") return "Sync";
   return "Settings";
 }

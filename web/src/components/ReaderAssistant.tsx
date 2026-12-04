@@ -9,7 +9,7 @@ import {
   type ItemSource,
 } from "../assistant/prompts.ts";
 import { useAssistantTask } from "../assistant/useAssistantTask.ts";
-import { AssistantDraft, AssistantProgress, describeFields } from "./AssistantParts.tsx";
+import { AssistantDraft, AssistantProgress, summarizeFields } from "./AssistantParts.tsx";
 
 export interface ReaderAssistantItem {
   id: string;
@@ -92,6 +92,7 @@ export function ReaderAssistant({
   const preset = snapshot.preset!;
   const working = state.kind === "working" || state.kind === "consent";
   const preview = tagSuggestionRequest(source, note, vocabulary);
+  const sent = summarizeFields(preview.fields);
 
   function toggle(tag: string) {
     setSelected((current) => {
@@ -125,7 +126,7 @@ export function ReaderAssistant({
           other action in the panel. */}
       <div className="tool-section">
         <h2 className="tool-label" id="reader-assistant-heading">
-          Ask<span>{preset.label} · {snapshot.settings?.model}</span>
+          Ask
         </h2>
         {snapshot.status === "ready" ? (
           <div className="tool-rows">
@@ -166,22 +167,36 @@ export function ReaderAssistant({
             </button>
           </div>
         ) : (
-          <>
-            <p className="tool-hint" title={task.destination}>
-              Sends {describeFields(preview.fields)} → {preset.label}
-            </p>
+          <dl className="tool-facts" title={task.destination}>
+            <div>
+              <dt>Sends</dt>
+              <dd>{sent.names.join(", ")}</dd>
+            </div>
+            <div>
+              <dt>Size</dt>
+              <dd>{sent.size} characters{sent.trimmed ? ", trimmed to fit" : ""}</dd>
+            </div>
+            <div>
+              <dt>To</dt>
+              <dd>{preset.label} · {snapshot.settings?.model}</dd>
+            </div>
             {hasNote ? (
-              <label className="assistant-inline-check">
-                <input
-                  checked={includeNote}
-                  disabled={working}
-                  onChange={(event) => setIncludeNote(event.target.checked)}
-                  type="checkbox"
-                />
-                Include my note
-              </label>
+              <div>
+                <dt>Note</dt>
+                <dd>
+                  <label className="assistant-inline-check">
+                    <input
+                      checked={includeNote}
+                      disabled={working}
+                      onChange={(event) => setIncludeNote(event.target.checked)}
+                      type="checkbox"
+                    />
+                    include my note
+                  </label>
+                </dd>
+              </div>
             ) : null}
-          </>
+          </dl>
         )}
       </div>
 

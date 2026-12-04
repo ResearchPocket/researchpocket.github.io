@@ -160,6 +160,7 @@ test("both wire formats complete privately, and failures are classified for the 
   await withFetch(async () => Response.json({ data: [
     { id: "gpt-old", created: 1_600_000_000 },
     { id: "text-embedding-3-large", created: 1_800_000_000 },
+    { id: "canopylabs/orpheus-v1-english", created: 1_810_000_000 },
     { id: "gpt-newest", created: 1_790_000_000 },
   ] }), async () => {
     const models = await listModels({ preset: openai.preset, baseURL: openai.baseURL, apiKey: "test-key" });

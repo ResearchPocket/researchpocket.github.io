@@ -248,6 +248,52 @@ V2 must preserve the following boundaries throughout delivery:
   clean-room restore drill succeeds, no open P0/P1 correctness or privacy
   defects remain, and publication privacy gates pass.
 
+## Today: read next, work next, and a briefing
+
+Status: in progress in the hosted owner app, alongside the 2.1 parity work.
+The boundary is [ADR 0019](./ADR_0019_TODAY_SURFACE.md), which also holds the
+screen sketch. Slice 1 changes no contract. Slices 2–4 start only after the ADR
+is accepted.
+
+### Why
+
+Page capture (ADR 0016) and bring-your-own-key assistance (ADR 0015) work on
+one open save or document. The library as a whole still cannot answer what to
+read next, what to work on next, or what is new in the topics the owner
+follows. Today answers those without a stored interest profile, background
+fetching, or autonomous organization.
+
+### Slices
+
+1. **Derived lanes (no network, no storage).** A **Today** view with *Read
+   next*, *From the archive*, *Pick up where you left off*, and *Loose ends*,
+   computed from notes, Zen mentions, tags, favorites, captured pages, and open
+   todos. Each pick states its reason. **Not now** hides a pick for the session.
+2. **Briefing.** Owner-authored topics and an explicit **Refresh** that runs
+   one Firecrawl search per topic. Results are candidates kept in this browser
+   only; **Save** is the ordinary add.
+3. **Plan my reading.** An owner-invoked assistant request that orders a
+   bounded shortlist of Today picks and explains each.
+4. **Digest this briefing.** An owner-invoked assistant summary of the current
+   briefing, kept only by adding it to a Zen document.
+
+### Exit criteria
+
+- Slice 1: Today renders from an offline library with no network request, the
+  same library gives the same picks on two devices on the same day, and nothing
+  is written to IndexedDB, the outbox, or `localStorage` by viewing or skipping.
+- Slice 2: no request leaves the browser before **Refresh**; the request
+  carries only topic text and the key; already-saved URLs never appear; a saved
+  result syncs as a normal item; `check:dist` passes with an unchanged CSP.
+- Slices 3–4: each request shows its payload line before sending, sends no note
+  or page body, and cannot change the library without an explicit owner edit.
+
+### Not in scope
+
+Read tracking, unread counts, scheduled or background refresh, synchronized
+topics, followed-site feeds, model ranking of the whole library, and CLI/TUI
+parity. Each is recorded in ADR 0019 as rejected or as an open decision.
+
 ## Beyond V2: candidate directions
 
 Items here are recorded, not committed. None is scheduled, and none may be

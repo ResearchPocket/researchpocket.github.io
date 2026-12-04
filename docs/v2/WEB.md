@@ -293,6 +293,23 @@ index or sent to GitHub. Missing or deleted document targets remain visibly
 unavailable. Saved-item private notes are outside this first completion surface.
 See [ADR 0014](./ADR_0014_ZEN_LINK_COMPLETION.md).
 
+## Today
+
+**Today** (`/app/#today`, `Ctrl T` on macOS, `Ctrl Alt T` elsewhere) lists what
+to read and work on next: *Read next*, *From the archive*, *Pick up where you
+left off*, and *Loose ends*. It is a derived view in the sense of
+[ADR 0012](./ADR_0012_DERIVED_LIBRARY_GRAPH.md), specified by
+[ADR 0019](./ADR_0019_TODAY_SURFACE.md):
+
+- It reads notes, Zen mentions, tags, favorites, captured-page presence, save
+  dates, and open todos already in memory, through `web/src/data/today.ts`.
+- It makes no network request and writes nothing to IndexedDB, the outbox, or
+  `localStorage`. There is no read state. **Not now** is component state and
+  is gone on reload.
+- The same library gives the same picks on every device for a given local day.
+
+The briefing and assistant lanes in ADR 0019 are not shipped.
+
 ## Assistant
 
 **Settings → Assistant** connects a model provider with the owner's own key:
@@ -327,7 +344,9 @@ other action lives in three tools: **Note** (read it, or type it and press
 (page capture, source, linked-from, edit details, copy link, and archive). On a
 wide window the tools are a panel beside the page, shown or hidden from the
 toolbar; on a phone they are a bar at the foot of the screen and an open tool
-rises over the page. All three tools are built from the same parts: a labelled
+rises over the page. A wide window remembers the panel's last state (a tool,
+or closed) in `localStorage` as a browser-local preference; a phone always
+opens on the page. All three tools are built from the same parts: a labelled
 section, plain text, and full-width action rows. Editing replaces the toolbar with **Cancel** and **Save**, hides the
 tools, and edits the title and one body at a time (**Excerpt** or **Note**) in
 place. The proposal and its mockups are in
@@ -345,7 +364,8 @@ list and palette Edit save dialog has no excerpt field. A
 captured page is shown only while a save has no excerpt, labelled as the
 original page; editing it saves the trimmed text as the excerpt. **Use as
 excerpt** copies the original into the excerpt with Undo, and **Recapture** fetches
-it again. **Capture page** is offered on every saved item, in the Reader and in
+it again without replacing anything: the new page is held in the tab until the
+owner chooses **Replace saved page** (with Undo) or discards it. **Capture page** is offered on every saved item, in the Reader and in
 the library row's menu, whether or not a key is set up; without a key in the
 tab it opens these settings instead of sending anything.
 `src/capture/firecrawl.ts` sends the CLI's exact `/v2/scrape` request with an
