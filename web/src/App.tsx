@@ -3885,7 +3885,13 @@ function ReaderView({
                 <AppIcon name="back" />
                 <span>All saves</span>
               </button>
-              <span className="reader-toolbar-context">{readHostname(item.url)}</span>
+              {/* The source is one click from the page, without opening a tool. */}
+              <span className="reader-toolbar-context">
+                <a href={item.url} rel="noreferrer" target="_blank" title={`Open ${item.url} in a new tab`}>
+                  {readHostname(item.url)}
+                  <AppIcon name="external" />
+                </a>
+              </span>
               <div className="reader-toolbar-actions">
                 <button
                   aria-label={item.favorite ? "Remove favorite" : "Favorite"}

@@ -5528,6 +5528,29 @@ kbd {
   white-space: nowrap;
 }
 
+.reader-toolbar-context a {
+  align-items: center;
+  color: inherit;
+  display: inline-flex;
+  gap: 0.375rem;
+  max-width: 100%;
+  min-height: var(--control-height);
+  text-decoration: none;
+  vertical-align: middle;
+}
+
+.reader-toolbar-context .app-icon {
+  flex: 0 0 auto;
+  height: 0.75rem;
+  width: 0.75rem;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .reader-toolbar-context a:hover {
+    color: var(--color-accent-strong);
+  }
+}
+
 .reader-toolbar .reader-toolbar-actions {
   margin-left: 0;
 }
