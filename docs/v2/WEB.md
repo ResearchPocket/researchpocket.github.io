@@ -328,7 +328,9 @@ list and palette Edit save dialog has no excerpt field. A
 captured page is shown only while a save has no excerpt, labelled as the
 original page; editing it saves the trimmed text as the excerpt. **Use as
 excerpt** copies the original into the excerpt with Undo, and **Recapture** fetches
-it again.
+it again. **Capture page** is offered on every saved item, in the Reader and in
+the library row's menu, whether or not a key is set up; without a key in the
+tab it opens these settings instead of sending anything.
 `src/capture/firecrawl.ts` sends the CLI's exact `/v2/scrape` request with an
 8 MiB response bound; the domain core's `createCapturedDocument` normalizes,
 bounds, and hashes the Markdown. The page is stored as a pending entry in
