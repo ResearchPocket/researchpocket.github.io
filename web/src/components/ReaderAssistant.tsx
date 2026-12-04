@@ -9,7 +9,6 @@ import {
   type ItemSource,
 } from "../assistant/prompts.ts";
 import { useAssistantTask } from "../assistant/useAssistantTask.ts";
-import { AppIcon } from "./AppIcon.tsx";
 import { AssistantDraft, AssistantProgress, describeFields } from "./AssistantParts.tsx";
 
 export interface ReaderAssistantItem {
@@ -50,7 +49,6 @@ export function ReaderAssistant({
   const [includeNote, setIncludeNote] = useState(false);
   const [captured, setCaptured] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
-  const [open, setOpen] = useState(false);
   const hasNote = Boolean(item.note?.trim());
   const note = includeNote && hasNote;
 
@@ -61,7 +59,6 @@ export function ReaderAssistant({
       if (!cancelled) setCaptured(text);
     }, () => undefined);
     task.reset();
-    setOpen(false);
     return () => {
       cancelled = true;
     };
@@ -122,96 +119,71 @@ export function ReaderAssistant({
     if (state.kind === "done" && (await onAppendToNote(state.text))) task.reset();
   }
 
-  // Collapsed to one quiet toggle until asked for; a running or finished
-  // request keeps the panel open so its result is never hidden.
-  const expanded = open || state.kind !== "idle";
-
-  if (!expanded) {
-    return (
-      <button
-        aria-expanded={false}
-        className="assistant-toggle"
-        onClick={() => setOpen(true)}
-        type="button"
-      >
-        <AppIcon name="assistant" />
-        Assistant
-        <AppIcon name="chevron" />
-      </button>
-    );
-  }
-
   return (
     <section aria-labelledby="reader-assistant-heading" className="assistant-block assistant-block-reader">
-      <header className="assistant-header">
-        <h2 id="reader-assistant-heading">
-          <button
-            aria-expanded
-            className="assistant-toggle"
-            onClick={() => {
-              task.reset();
-              setOpen(false);
-            }}
-            title="Hide assistant"
-            type="button"
-          >
-            <AppIcon name="assistant" />
-            Assistant
-            <AppIcon name="chevron" />
-          </button>
+      {/* Built from the Reader tools' own parts, so asking looks like every
+          other action in the panel. */}
+      <div className="tool-section">
+        <h2 className="tool-label" id="reader-assistant-heading">
+          Ask<span>{preset.label} · {snapshot.settings?.model}</span>
         </h2>
-        <span className="assistant-model">{preset.label} · {snapshot.settings?.model}</span>
         {snapshot.status === "ready" ? (
-          <div className="assistant-actions">
+          <div className="tool-rows">
             <button
-              className="assistant-action"
+              className="tool-row"
               disabled={working}
               onClick={() => void task.run({ id: "tags", label: "Suggest tags", request: tagSuggestionRequest(source, note, vocabulary), stream: false })}
               type="button"
             >
               Suggest tags
+              <small>you pick which to add</small>
             </button>
             <button
-              className="assistant-action"
+              className="tool-row"
               disabled={working}
               onClick={() => void task.run({ id: "summary", label: "Summarize", request: summaryRequest(source, note), stream: true })}
               type="button"
             >
               Summarize
+              <small>can be added to your note</small>
             </button>
             <button
-              className="assistant-action"
+              className="tool-row"
               disabled={working}
               onClick={() => suggestTitle()}
               type="button"
             >
               Suggest title
+              <small>replaces the title if used</small>
             </button>
           </div>
         ) : null}
-      </header>
-
-      {snapshot.status === "locked" ? (
-        <p className="assistant-note">
-          {preset.label} key needed ·{" "}
-          <button className="assistant-link" onClick={onOpenSettings} type="button">Open settings</button>
-        </p>
-      ) : (
-        <p className="assistant-note">
-          <span title={task.destination}>Sends {describeFields(preview.fields)} → {preset.label}</span>
-          {hasNote ? (
-            <label className="assistant-inline-check">
-              <input
-                checked={includeNote}
-                disabled={working}
-                onChange={(event) => setIncludeNote(event.target.checked)}
-                type="checkbox"
-              />
-              Include my note
-            </label>
-          ) : null}
-        </p>
-      )}
+        {snapshot.status === "locked" ? (
+          <div className="tool-rows">
+            <button className="tool-row" onClick={onOpenSettings} type="button">
+              Enter {preset.label} key
+              <small>opens Settings</small>
+            </button>
+          </div>
+        ) : (
+          <>
+            <p className="tool-hint" title={task.destination}>
+              Sends {describeFields(preview.fields)} → {preset.label}
+            </p>
+            {hasNote ? (
+              <label className="assistant-inline-check">
+                <input
+                  checked={includeNote}
+                  disabled={working}
+                  onChange={(event) => setIncludeNote(event.target.checked)}
+                  type="checkbox"
+                />
+                Include my note
+              </label>
+            ) : null}
+          </>
+        )}
+      </div>
 
       <AssistantProgress onOpenSettings={onOpenSettings} task={task} />
 
