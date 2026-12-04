@@ -27,3 +27,7 @@
 /raindrop_export.csv
 /test.json
 /test.py
+
+# Design mockups and pull-request screenshots stay on the machine that made them.
+/docs/v2/sketches/
+/docs/v2/evidence/

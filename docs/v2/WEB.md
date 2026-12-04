@@ -308,7 +308,7 @@ left off*, and *Loose ends*. It is a derived view in the sense of
   is gone on reload.
 - The same library gives the same picks on every device for a given local day.
 
-The briefing and assistant lanes in ADR 0019 are not shipped.
+The briefing and assistant ideas noted in ADR 0019 are not built or decided.
 
 ## Assistant
 
@@ -349,9 +349,7 @@ or closed) in `localStorage` as a browser-local preference; a phone always
 opens on the page. All three tools are built from the same parts: a labelled
 section, plain text, and full-width action rows. Editing replaces the toolbar with **Cancel** and **Save**, hides the
 tools, and edits the title and one body at a time (**Excerpt** or **Note**) in
-place. The proposal and its mockups are in
-[`sketches/document-frame`](./sketches/document-frame/README.md); Zen does not
-use the frame yet.
+place. Zen does not use the frame yet.
 
 ### Page capture
 
