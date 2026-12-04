@@ -20,7 +20,7 @@ current release behavior.
 ## Product and contributor guidance
 
 - [Product contract](../v2/PRODUCT.md): principles, scope, and target workflows.
-- [Roadmap](../v2/ROADMAP.md): delivery phases and project conventions, including unshipped work.
+- [Roadmap](../v2/ROADMAP.md): what is shipped, what is left before V2 parity, and unscheduled ideas.
 - [Contributing](../../CONTRIBUTING.md): development and review expectations.
 - [Engineering contract](../../AGENTS.md): repository-wide implementation invariants.
 
