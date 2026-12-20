@@ -11,9 +11,13 @@ search/save field. Submit the offered save action; ordinary search text filters
 the library instead. On a small screen, **Save a link** opens capture.
 
 Open a save for the Reader and choose the edit (pencil) button to edit its title,
-tags, excerpt, and private note in place. From the library list or command
-palette, **Edit save** opens a quick dialog for the title, URL, tags, favorite
-state, and note. Editing a save does not retrieve the page again.
+tags, excerpt, and private note in place. In the Library list, choose **⋯** then
+**Edit details** to change the title, URL, tags, favorite state, or note.
+Editing a save does not retrieve the page again.
+
+On a phone, **⋯** is always visible. On desktop, hover over the row or use
+**Tab** to reach the button. Press **Enter** to open the menu, move with **↑**
+and **↓**, and press **Escape** to return to the button.
 
 From the CLI:
 

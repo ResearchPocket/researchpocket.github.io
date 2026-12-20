@@ -1,3 +1,4 @@
+import { Menu } from "@base-ui/react/menu";
 import {
   Fragment,
   type SubmitEvent,
@@ -8,7 +9,6 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { createPortal } from "react-dom";
 import {
   MarkdownDocument,
   type MarkdownImage,
@@ -4636,151 +4636,83 @@ function ItemMenu({
   onRead: (item: LibraryItemView) => void;
   onRestore: (item: LibraryItemView) => Promise<void>;
 }) {
-  // Rows carry paint containment so a long list stays cheap to scroll, which
-  // no absolutely positioned child can escape. The menu is placed against the
-  // viewport instead, and closes on anything that would move it.
-  const [anchor, setAnchor] = useState<{ right: number; top: number } | null>(
-    null,
-  );
-  const open = anchor !== null;
   const trigger = useRef<HTMLButtonElement>(null);
-  const wrapper = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    function close() {
-      setAnchor(null);
-    }
-    function handlePointer(event: MouseEvent) {
-      const target = event.target as Node;
-      if (wrapper.current?.contains(target)) return;
-      if ((target as HTMLElement).closest?.(".item-menu-list")) return;
-      close();
-    }
-    function handleKey(event: KeyboardEvent) {
-      if (event.key !== "Escape") return;
-      // Stopped here so the same key does not also close the reader behind it.
-      event.stopPropagation();
-      close();
-      trigger.current?.focus();
-    }
-    window.addEventListener("pointerdown", handlePointer);
-    window.addEventListener("keydown", handleKey, true);
-    window.addEventListener("resize", close);
-    window.addEventListener("scroll", close, true);
-    return () => {
-      window.removeEventListener("pointerdown", handlePointer);
-      window.removeEventListener("keydown", handleKey, true);
-      window.removeEventListener("resize", close);
-      window.removeEventListener("scroll", close, true);
-    };
-  }, [open]);
-
-  function run(action: () => void) {
-    setAnchor(null);
-    action();
-  }
-
-  function toggle() {
-    if (open) {
-      setAnchor(null);
-      return;
-    }
-    const rect = trigger.current?.getBoundingClientRect();
-    if (!rect) return;
-    // Rows near the foot of the window have no room beneath them.
-    const dropUp = rect.bottom > window.innerHeight - 12 * 16;
-    setAnchor({
-      right: Math.max(8, window.innerWidth - rect.right),
-      top: dropUp ? rect.top - 4 : rect.bottom + 4,
-    });
-  }
+  const row = <button type="button" />;
 
   return (
-    <div className="item-menu" ref={wrapper}>
-      <button
-        aria-expanded={open}
-        aria-haspopup="menu"
-        aria-label={`More actions for ${label}`}
-        className="icon-button"
-        disabled={busy}
-        onClick={toggle}
-        ref={trigger}
-        title="More"
-        type="button"
-      >
-        <span aria-hidden="true">⋯</span>
-      </button>
-      {anchor ? createPortal(
-        <div
-          className="item-menu-list"
-          role="menu"
-          style={{
-            insetInlineEnd: `${anchor.right}px`,
-            top: `${anchor.top}px`,
-            transform:
-              anchor.top < window.innerHeight / 2 ? undefined : "translateY(-100%)",
-          }}
+    <div className="item-menu">
+      <Menu.Root>
+        <Menu.Trigger
+          aria-label={`More actions for ${label}`}
+          className="icon-button"
+          disabled={busy}
+          ref={trigger}
+          title="More"
         >
-          {item.deleted ? (
-            <button
-              onClick={() => run(() => void onRestore(item))}
-              role="menuitem"
-              type="button"
-            >
-              <span aria-hidden="true">↶</span> Restore
-            </button>
-          ) : (
-            <>
-              <button
-                onClick={() => run(() => onRead(item))}
-                role="menuitem"
-                type="button"
-              >
-                <span aria-hidden="true">¶</span> Reader
-              </button>
-              <button
-                onClick={() => run(() => void onFavorite(item))}
-                role="menuitem"
-                type="button"
-              >
-                <span aria-hidden="true">★</span>{" "}
-                {item.favorite ? "Remove favorite" : "Favorite"}
-              </button>
-              <button
-                onClick={(event) => {
-                  const opener = trigger.current ?? event.currentTarget;
-                  run(() => onEdit(item, opener));
-                }}
-                role="menuitem"
-                type="button"
-              >
-                <span aria-hidden="true">✎</span> Edit details
-              </button>
-              <button
-                onClick={() => run(() => onCapturePage(item))}
-                role="menuitem"
-                type="button"
-              >
-                <span aria-hidden="true">⤓</span>{" "}
-                {item.capturedDocument ? "Recapture page" : "Capture page"}
-              </button>
-              <button
-                className="item-menu-danger"
-                onClick={() => run(() => void onDelete(item))}
-                role="menuitem"
-                type="button"
-              >
-                <span aria-hidden="true">⌫</span> Delete
-              </button>
-            </>
-          )}
-        </div>,
-        // Inside the shell, not the body: every control in this app takes its
-        // press feel from `.app-shell`, and a menu that escapes containment
-        // must not escape that too.
-        document.querySelector(".app-shell") ?? document.body,
-      ) : null}
+          <span aria-hidden="true">⋯</span>
+        </Menu.Trigger>
+        {/* Escape the row's paint containment while retaining shell styles. */}
+        <Menu.Portal
+          className="item-menu-portal"
+          container={document.querySelector<HTMLElement>(".app-shell") ?? undefined}
+        >
+          <Menu.Positioner
+            align="end"
+            className="item-menu-positioner"
+            positionMethod="fixed"
+            sideOffset={4}
+          >
+            <Menu.Popup className="item-menu-list">
+              {item.deleted ? (
+                <Menu.Item
+                  nativeButton
+                  render={row}
+                  onClick={() => void onRestore(item)}
+                >
+                  <span aria-hidden="true">↶</span> Restore
+                </Menu.Item>
+              ) : (
+                <>
+                  <Menu.Item nativeButton render={row} onClick={() => onRead(item)}>
+                    <span aria-hidden="true">¶</span> Reader
+                  </Menu.Item>
+                  <Menu.Item
+                    nativeButton
+                    render={row}
+                    onClick={() => trigger.current && onEdit(item, trigger.current)}
+                  >
+                    <span aria-hidden="true">✎</span> Edit details
+                  </Menu.Item>
+                  <Menu.Item
+                    nativeButton
+                    render={row}
+                    onClick={() => void onFavorite(item)}
+                  >
+                    <span aria-hidden="true">★</span>{" "}
+                    {item.favorite ? "Remove favorite" : "Favorite"}
+                  </Menu.Item>
+                  <Menu.Item
+                    nativeButton
+                    render={row}
+                    onClick={() => onCapturePage(item)}
+                  >
+                    <span aria-hidden="true">⤓</span>{" "}
+                    {item.capturedDocument ? "Recapture page" : "Capture page"}
+                  </Menu.Item>
+                  <Menu.Item
+                    className="item-menu-danger"
+                    nativeButton
+                    render={row}
+                    onClick={() => void onDelete(item)}
+                  >
+                    <span aria-hidden="true">⌫</span> Delete
+                  </Menu.Item>
+                </>
+              )}
+            </Menu.Popup>
+          </Menu.Positioner>
+        </Menu.Portal>
+      </Menu.Root>
     </div>
   );
 }

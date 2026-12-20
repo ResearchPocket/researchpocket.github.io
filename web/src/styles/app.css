@@ -1276,21 +1276,29 @@ footer,
   position: relative;
 }
 
-/* Everything the resting row no longer shows. It is a short list, so it sits
-   against the trigger rather than borrowing a dialog. Placed against the
-   viewport because the rows themselves are paint-contained. */
+/* Keep the menu and its dismissal backdrop above the Undo notice. */
+.item-menu-portal {
+  z-index: 71;
+}
+
+.item-menu-positioner {
+  z-index: 12;
+}
+
 .item-menu-list {
   background: var(--color-surface-raised);
   border: var(--rule) solid var(--color-border-strong);
   border-radius: var(--radius);
   display: grid;
+  max-height: var(--available-height);
   min-width: 11rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: var(--space-1) 0;
-  position: fixed;
-  z-index: 12;
 }
 
 .item-menu-list button {
+  align-items: center;
   background: transparent;
   border: 0;
   color: var(--color-text-soft);
@@ -1304,6 +1312,7 @@ footer,
   white-space: nowrap;
 }
 
+.item-menu-list button[data-highlighted],
 .item-menu-list button:focus-visible {
   background: var(--color-accent-soft);
   color: var(--color-text);
@@ -1921,6 +1930,7 @@ footer {
   }
 
   .tag-filter-options button,
+  .app-shell .item-menu-list button,
   .tag-suggestions button,
   .item-inline-tag,
   .selected-tags > span,
@@ -2697,19 +2707,15 @@ kbd {
   font-size: 0.875rem;
 }
 
-/* The row is quiet until it is pointed at. Focus counts as pointing, so the
-   keyboard reaches the same two controls the mouse does. */
-.item-row-actions {
-  opacity: 0;
-}
+/* The popup lives outside its row. Keep the row visible via its trigger. */
+@media (min-width: 48.01rem) and (hover: hover) and (pointer: fine) {
+  .item-row-actions {
+    opacity: 0;
+  }
 
-.item-card:focus-within .item-row-actions,
-.item-row-actions:has(.item-menu-list) {
-  opacity: 1;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .item-card:hover .item-row-actions {
+  .item-card:hover .item-row-actions,
+  .item-card:focus-within .item-row-actions,
+  .item-row-actions:has([aria-expanded="true"]) {
     opacity: 1;
   }
 }
@@ -3750,17 +3756,17 @@ kbd {
   }
 
   .item-card {
-    align-items: start;
     gap: 0.5rem;
-    grid-template-columns: minmax(0, 1fr);
     min-block-size: 2.75rem;
     padding: 0.625rem 0;
   }
 
-  /* A hover strip has no meaning on a touch screen; opening the save is how
-     everything here is reached. */
-  .item-row-actions {
+  .item-row-actions > a {
     display: none;
+  }
+
+  .item-menu .icon-button {
+    font-size: 1rem;
   }
 
   .item-card h3 {
